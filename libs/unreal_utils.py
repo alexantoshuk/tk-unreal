@@ -1019,12 +1019,6 @@ def unreal_import_fbx_camera(input_path, destination_path, destination_name):
     :param destination_name: The asset name to use; if None, will use the filename without extension
     """
 
-    # world = unreal.EditorLevelLibrary.get_editor_world()
-    world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
-    if not world:
-        unreal.log_error("Cannot get editor world.")
-        return
-
     scn, shot, step = ctx_from_shot_path(destination_path)
     level_name = f"{shot}_{step}"
     seq_name = f"{shot}_{step}_sub"
@@ -1048,6 +1042,12 @@ def unreal_import_fbx_camera(input_path, destination_path, destination_name):
     level_sequence_subsystem = unreal.get_editor_subsystem(
         unreal.LevelSequenceEditorSubsystem
     )
+
+    # world = unreal.EditorLevelLibrary.get_editor_world()
+    world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    if not world:
+        unreal.log_error("Cannot get editor world.")
+        return
 
     ue_ver = get_unreal_version()[:2]
     binding_type = get_binding_type(seq, binding)
