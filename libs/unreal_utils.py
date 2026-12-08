@@ -1050,7 +1050,11 @@ def unreal_import_fbx_camera(input_path, destination_path, destination_name):
         return
 
     ue_ver = get_unreal_version()[:2]
-    binding_type = get_binding_type(seq, binding)
+    if find_spawnables(seq, cam_name):
+        binding_type = "Spawnable"
+    else:
+        binding_type = "Possessable"
+    unreal.log(f"Camera {cam_name} binding type: {binding_type}")
 
     needs_conversion_back = False
     if (ue_ver == (5, 8)) and (binding_type == "Spawnable"):
