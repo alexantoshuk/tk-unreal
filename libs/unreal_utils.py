@@ -1,16 +1,30 @@
-import unreal
-import os
-import sys
 import glob
-import subprocess
+import os
 import shutil
+import subprocess
+import sys
+
+import unreal
 from PySide6.QtWidgets import QApplication, QMessageBox
+from typing_extensions import final
 
 SHOT_SEQUENCE_START = 1001
 PROJECT_ROOT = os.path.normpath(unreal.SystemLibrary.get_project_directory())
 
 
-def msg_box(title, text, buttons=QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel):
+def get_unreal_version():
+    version_string = unreal.SystemLibrary.get_engine_version()
+
+    version_parts = version_string.split("-")[0].split(".")
+
+    return tuple(int(part) for part in version_parts[:3])
+
+
+def msg_box(
+    title,
+    text,
+    buttons=QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel,
+):
     msg = QMessageBox()
     msg.setIcon(QMessageBox.Icon.Warning)
     msg.setWindowTitle(title)
@@ -21,15 +35,15 @@ def msg_box(title, text, buttons=QMessageBox.StandardButton.Ok | QMessageBox.Sta
 
 def entity_field_values(name, default=None, context=None):
     import sgtk
+
     en = sgtk.platform.current_engine()
     ctx = context if context else en.context
     sg = en.shotgun
 
-    entity_type = ctx.entity['type']
-    entity_id = ctx.entity['id']
+    entity_type = ctx.entity["type"]
+    entity_id = ctx.entity["id"]
 
-    field_val = sg.find_one(
-        entity_type, [["id", "is", entity_id]], [name])
+    field_val = sg.find_one(entity_type, [["id", "is", entity_id]], [name])
     if field_val:
         field_val = field_val.get(name, default)
     if field_val is None:
@@ -45,56 +59,69 @@ def frame_range_sync(seq, ctx):
         return val
 
     import sgtk
+
     en = sgtk.platform.current_engine()
     sg = en.shotgun
-    entity_type = ctx.entity['type']
-    entity_id = ctx.entity['id']
+    entity_type = ctx.entity["type"]
+    entity_id = ctx.entity["id"]
     field_val = sg.find_one(
-        entity_type, [["id", "is", entity_id]], ['sg_edit_handles', 'sg_cut_in', 'sg_cut_out'])
+        entity_type,
+        [["id", "is", entity_id]],
+        ["sg_edit_handles", "sg_cut_in", "sg_cut_out"],
+    )
 
-    sg_edit_handles = get_default(field_val, 'sg_edit_handles', 0)
-    sg_start = get_default(field_val, 'sg_cut_in', 1) - sg_edit_handles
-    sg_end = get_default(field_val, 'sg_cut_out', 120) + sg_edit_handles
+    sg_edit_handles = get_default(field_val, "sg_edit_handles", 0)
+    sg_start = get_default(field_val, "sg_cut_in", 1) - sg_edit_handles
+    sg_end = get_default(field_val, "sg_cut_out", 120) + sg_edit_handles
 
     cur_start = seq.get_playback_start()
     cur_end = seq.get_playback_end() - 1
 
     result = True
     if (cur_start, cur_end) != (sg_start, sg_end):
-        btn = msg_box("Invalid frame range",
-                      f"Puplished sequence frame range is: {cur_start}-{cur_end}\nBut SG frame range is: {sg_start}-{sg_end}",
-                      buttons=QMessageBox.StandardButton.Abort | QMessageBox.StandardButton.Ignore)
+        btn = msg_box(
+            "Invalid frame range",
+            f"Puplished sequence frame range is: {cur_start}-{cur_end}\nBut SG frame range is: {sg_start}-{sg_end}",
+            buttons=QMessageBox.StandardButton.Abort
+            | QMessageBox.StandardButton.Ignore,
+        )
         result = btn != QMessageBox.Abort
     return result
 
 
 def update_status():
     import sgtk
+
     en = sgtk.platform.current_engine()
     ctx = en.context
     sg = en.shotgun
 
     current_status = sg.find_one(
-        "Task", [["id", "is", ctx.task['id']]], ['sg_status_list'])
+        "Task", [["id", "is", ctx.task["id"]]], ["sg_status_list"]
+    )
     if current_status:
-        current_status = current_status.get('sg_status_list')
+        current_status = current_status.get("sg_status_list")
 
-    if current_status in ('fin', 'clsd'):
+    if current_status in ("fin", "clsd"):
         return
-    new_status = 'rev'
+    new_status = "rev"
     try:
-        sg.update("Task", ctx.task['id'], {'sg_status_list': new_status})
+        sg.update("Task", ctx.task["id"], {"sg_status_list": new_status})
     except:
         sys.stderr.write(
-            "WARNING: Can't update task status to '{0}' from this user.\n".format(new_status))
+            "WARNING: Can't update task status to '{0}' from this user.\n".format(
+                new_status
+            )
+        )
 
 
 def tk_root():
     import sgtk
+
     en = sgtk.platform.current_engine()
     ctx = en.context
-    root = os.path.dirname(ctx.sgtk.roots.get('primary'))
-    return os.path.join(root, 'playsense-cgi-tk')
+    root = os.path.dirname(ctx.sgtk.roots.get("primary"))
+    return os.path.join(root, "playsense-cgi-tk")
 
 
 scripts_path = os.path.join(tk_root(), "scripts")
@@ -102,7 +129,7 @@ sys.path.insert(0, scripts_path)
 
 
 def ffmpeg_path():
-    ffmpeg = os.path.join(tk_root(), 'app', 'Windows', 'ffmpeg', 'bin', 'ffmpeg.exe')
+    ffmpeg = os.path.join(tk_root(), "app", "Windows", "ffmpeg", "bin", "ffmpeg.exe")
     if not os.path.isfile(ffmpeg):
         ffmpeg = shutil.which("ffmpeg")
     unreal.log(f"FFmpeg Path: {ffmpeg}")
@@ -114,12 +141,12 @@ FFMPEG_PATH = ffmpeg_path()
 
 def project_field_value(name, default=None, context=None):
     import sgtk
+
     en = sgtk.platform.current_engine()
     ctx = context if context else en.context
     sg = en.shotgun
 
-    field_val = sg.find_one(
-        "Project", [["id", "is", ctx.project['id']]], [name])
+    field_val = sg.find_one("Project", [["id", "is", ctx.project["id"]]], [name])
     if field_val:
         field_val = field_val.get(name, default)
     if field_val is None:
@@ -127,16 +154,20 @@ def project_field_value(name, default=None, context=None):
     return field_val
 
 
-def find_first_seuence_file(seq_dir_path, ext='.exr'):
+def find_first_seuence_file(seq_dir_path, ext=".exr"):
     dirname = os.path.basename(seq_dir_path)
-    for (_, _, filenames) in os.walk(seq_dir_path):
+    for _, _, filenames in os.walk(seq_dir_path):
         for f in filenames:
             basename, _ext = os.path.splitext(f)
             if _ext.lower() != ext:
-                unreal.log(f"SG Publish collector: ignore not '{ext}' seqence dir '{seq_dir_path}'")
+                unreal.log(
+                    f"SG Publish collector: ignore not '{ext}' seqence dir '{seq_dir_path}'"
+                )
                 return
             if not f.startswith(dirname):
-                unreal.log(f"SG Publish collector: ignore non-conventional EXR seqence dir '{seq_dir_path}'")
+                unreal.log(
+                    f"SG Publish collector: ignore non-conventional EXR seqence dir '{seq_dir_path}'"
+                )
                 return
             return os.path.join(seq_dir_path, f)
         unreal.log(f"SG Publish collector: ignore empty dir '{seq_dir_path}'")
@@ -145,11 +176,11 @@ def find_first_seuence_file(seq_dir_path, ext='.exr'):
 
 
 def filename_as_sequence_pattern(filename):
-    splitted = filename.split('.')
+    splitted = filename.split(".")
     frame = splitted[-2]
     iframe = int(frame)
     splitted[-2] = "#" * len(frame)
-    return '.'.join(splitted)
+    return ".".join(splitted)
 
 
 def convert_mov_to_mp4(src, dst):
@@ -174,13 +205,14 @@ def convert_mov_to_mp4(src, dst):
         return False
 
 
-def convert_exr_seq_to_mp4(src, dst, fromspace='ACES - ACEScg', fps=30):
+def convert_exr_seq_to_mp4(src, dst, fromspace="ACES - ACEScg", fps=30):
     import seq2mov
+
     seq2mov.convert(filename=src, out_filename=dst, fromspace=fromspace, fps=fps)
 
 
 def last_versions(filenames, pattern="???.mov"):
-    _filenames = set(f[:-len(pattern)] + pattern for f in filenames)
+    _filenames = set(f[: -len(pattern)] + pattern for f in filenames)
     files = []
     for f in _filenames:
         l = sorted(glob.iglob(f))
@@ -196,7 +228,7 @@ def cleanup_versions(filepath, pattern="???.abc", max_versions=5, logger=None):
     if max_versions <= 0:
         return
 
-    pattern = filepath[:-len(pattern)] + pattern
+    pattern = filepath[: -len(pattern)] + pattern
     files = []
     for f in sorted(glob.iglob(pattern))[:-max_versions]:
         try:
@@ -204,7 +236,10 @@ def cleanup_versions(filepath, pattern="???.abc", max_versions=5, logger=None):
             files.append()
             if logger:
                 logger.info(
-                    "Remove '{0}' because of version limit = {1}".format(f, max_versions))
+                    "Remove '{0}' because of version limit = {1}".format(
+                        f, max_versions
+                    )
+                )
         except:
             if logger:
                 logger.info("Can't remove '{0}'".format(f))
@@ -258,6 +293,7 @@ def find_actor_sequence_binding(seq, actor_name):
                         return b
                 except:
                     pass
+
     return walk(seq)
 
 
@@ -317,10 +353,7 @@ def restore_properties(props_data):
 def save_active_state(bindings):
     data = {
         binding: {
-            track: [
-                (section, section.is_active())
-                for section in track.get_sections()
-            ]
+            track: [(section, section.is_active()) for section in track.get_sections()]
             for track in binding.get_tracks()
         }
         for binding in bindings
@@ -331,7 +364,7 @@ def save_active_state(bindings):
 def restore_active_state(data):
     for tracks_data in data.values():
         for sections in tracks_data.values():
-            for (section, active) in sections:
+            for section, active in sections:
                 section.set_is_active(active)
 
 
@@ -352,15 +385,22 @@ def save_state_and_bake(bindings):
         reduce_keys=False,
         start_frame=unreal.FrameNumber(start_frame),
         end_frame=unreal.FrameNumber(end_frame),
-        tolerance=0.001)
+        tolerance=0.001,
+    )
 
     # active_level_sequence = unreal.LevelSequenceEditorBlueprintLibrary.get_current_level_sequence()
-    focused_level_sequence = unreal.LevelSequenceEditorBlueprintLibrary.get_focused_level_sequence()
+    focused_level_sequence = (
+        unreal.LevelSequenceEditorBlueprintLibrary.get_focused_level_sequence()
+    )
     # if focused_level_sequence != binding.sequence:
     #     unreal.LevelSequenceEditorBlueprintLibrary.open_level_sequence(binding.sequence)
 
     unreal.log(f"Start baking of transforms for bindings: {bindings}")
-    bake_ok = unreal.get_editor_subsystem(unreal.LevelSequenceEditorSubsystem).bake_transform_with_settings(bindings, bake_settings)  # , params=unreal.MovieSceneTimeUnit.TICK_RESOLUTION)
+    bake_ok = unreal.get_editor_subsystem(
+        unreal.LevelSequenceEditorSubsystem
+    ).bake_transform_with_settings(
+        bindings, bake_settings
+    )  # , params=unreal.MovieSceneTimeUnit.TICK_RESOLUTION)
 
     return data
 
@@ -369,10 +409,14 @@ def restore_state_after_bake(data):
     # restore active state
     restore_active_state(data)
     # remove bake transform
-    for (binding, tracks_data) in data.items():
-        baked_transform_tracks = set(binding.get_tracks()).difference(tracks_data.keys())
+    for binding, tracks_data in data.items():
+        baked_transform_tracks = set(binding.get_tracks()).difference(
+            tracks_data.keys()
+        )
         if not baked_transform_tracks:
-            unreal.log_warning(f"Can't find baked transform for binding: '{binding.get_name()}'. Skip deletion.")
+            unreal.log_warning(
+                f"Can't find baked transform for binding: '{binding.get_name()}'. Skip deletion."
+            )
         for t in baked_transform_tracks:
             binding.remove_track(t)
 
@@ -408,13 +452,13 @@ def restore_state_after_bake(data):
 
 def ctx_from_asset_path(path):
     # /Game/Assets/Prop/SM_Gun/SM_Gun
-    splitted = path.split('/')
-    if splitted[:3] in (['', 'Game', 'Assets'], ['', 'Game', 'assets']):
+    splitted = path.split("/")
+    if splitted[:3] in (["", "Game", "Assets"], ["", "Game", "assets"]):
         if len(splitted) >= 6:
             asset_type, code, step = splitted[3:6]
         elif len(splitted) == 5:
             asset_type, code = splitted[3:5]
-            step = 'MDL'
+            step = "MDL"
 
         return asset_type, code, step
 
@@ -422,8 +466,8 @@ def ctx_from_asset_path(path):
 
 
 def ctx_from_shot_path(path):
-    splitted = path.split('/')
-    if splitted[:3] in (['', 'Game', 'Scenes'], ['', 'Game', 'scenes']):
+    splitted = path.split("/")
+    if splitted[:3] in (["", "Game", "Scenes"], ["", "Game", "scenes"]):
         if len(splitted) >= 6:
             scn, shot, step = splitted[3:6]
             return scn, shot, step
@@ -452,19 +496,19 @@ def ctx_from_movie_path(path):
 
 def ctx_from_sequence(seq):
     seq_name = seq.get_name()
-    seq_name = seq_name.rstrip('_sub')
-    l = seq_name.split('_')
+    seq_name = seq_name.rstrip("_sub")
+    l = seq_name.split("_")
     if len(l) != 3:
         return None
     scene, code, step = l
-    code = '_'.join((scene, code))
+    code = "_".join((scene, code))
     return scene, code, step
 
 
 def ctx_from_level(level):
     path = level.get_path_name()
     try:
-        scene, code, step = path.split('/')[3:6]
+        scene, code, step = path.split("/")[3:6]
         return scene, code, step
     except:
         return None
@@ -472,12 +516,15 @@ def ctx_from_level(level):
 
 def step_short_name2(step_id):
     import sgtk
+
     engine = sgtk.platform.current_engine()
 
-    data = engine.shotgun.find_one("Step", [
-        ["id", "is", step_id],
-    ],
-        fields=["short_name"]
+    data = engine.shotgun.find_one(
+        "Step",
+        [
+            ["id", "is", step_id],
+        ],
+        fields=["short_name"],
     )
     if data:
         return data["short_name"]
@@ -485,23 +532,32 @@ def step_short_name2(step_id):
 
 def step_short_name(task_id):
     import sgtk
+
     engine = sgtk.platform.current_engine()
-    step = engine.shotgun.find_one("Task", [
-        ["id", "is", task_id],
+    step = engine.shotgun.find_one(
+        "Task",
+        [
+            ["id", "is", task_id],
+        ],
+        ["step"],
+    )["step"]
 
-    ], ["step"])['step']
-
-    step_short_name = engine.shotgun.find_one("Step", [["id", "is", step['id']]], ["short_name"])["short_name"]
+    step_short_name = engine.shotgun.find_one(
+        "Step", [["id", "is", step["id"]]], ["short_name"]
+    )["short_name"]
     return step_short_name
 
 
 def sg_asset_type(asset_id):
     import sgtk
+
     engine = sgtk.platform.current_engine()
-    data = engine.shotgun.find_one("Asset", [
-        ["id", "is", asset_id],
-    ],
-        fields=["sg_asset_type"]
+    data = engine.shotgun.find_one(
+        "Asset",
+        [
+            ["id", "is", asset_id],
+        ],
+        fields=["sg_asset_type"],
     )
     if data:
         return data["sg_asset_type"]
@@ -544,40 +600,46 @@ def ctx_from_context(context):
 
 def last_published_info(ctx, published_name):
     import sgtk
+
     engine = sgtk.platform.current_engine()
     d = ctx.to_dict()
-    project = d['project']
-    entity = d['entity']
+    project = d["project"]
+    entity = d["entity"]
 
-    data = engine.shotgun.find_one("PublishedFile", [
-        ["project", "is", project],
-        ["entity", "is", entity],
-        ["name", "is", published_name],
-    ],
+    data = engine.shotgun.find_one(
+        "PublishedFile",
+        [
+            ["project", "is", project],
+            ["entity", "is", entity],
+            ["name", "is", published_name],
+        ],
         fields=["version_number", "updated_at"],
         order=[
-            {'field_name': 'version_number', 'direction': 'desc'},
-    ]
+            {"field_name": "version_number", "direction": "desc"},
+        ],
     )
     return data
 
 
 def last_published_version(ctx, published_name):
     import sgtk
+
     engine = sgtk.platform.current_engine()
     d = ctx.to_dict()
-    project = d['project']
-    entity = d['entity']
+    project = d["project"]
+    entity = d["entity"]
 
-    data = engine.shotgun.find_one("PublishedFile", [
-        ["project", "is", project],
-        ["entity", "is", entity],
-        ["name", "is", published_name],
-    ],
+    data = engine.shotgun.find_one(
+        "PublishedFile",
+        [
+            ["project", "is", project],
+            ["entity", "is", entity],
+            ["name", "is", published_name],
+        ],
         fields=["version_number"],
         order=[
-            {'field_name': 'version_number', 'direction': 'desc'},
-    ]
+            {"field_name": "version_number", "direction": "desc"},
+        ],
     )
     if data:
         return data.get("version_number")
@@ -585,29 +647,41 @@ def last_published_version(ctx, published_name):
 
 def create_asset_context(asset_type, asset, step=None, task_name=None):
     import sgtk
+
     engine = sgtk.platform.current_engine()
 
     ctx = engine.context
-    asset = engine.shotgun.find_one("Asset", [
-        ["project", "is", ctx.project],
-        ["sg_asset_type", "is", asset_type],
-        ["code", "is", asset],
-    ])
+    asset = engine.shotgun.find_one(
+        "Asset",
+        [
+            ["project", "is", ctx.project],
+            ["sg_asset_type", "is", asset_type],
+            ["code", "is", asset],
+        ],
+    )
     if not asset:
         return
 
     task_data = None
     if task_name:
-        task_data = engine.shotgun.find_one("Task", [
-            ["entity", "is", asset],
-            ["content", "is", task_name],
-        ], ["name", "content", "step.Step.short_name"])
+        task_data = engine.shotgun.find_one(
+            "Task",
+            [
+                ["entity", "is", asset],
+                ["content", "is", task_name],
+            ],
+            ["name", "content", "step.Step.short_name"],
+        )
 
     if not task_data:
-        task_data = engine.shotgun.find_one("Task", [
-            ["step.Step.short_name", "is", step],
-            ["entity", "is", asset],
-        ], ["name", "content", "step.Step.short_name"])
+        task_data = engine.shotgun.find_one(
+            "Task",
+            [
+                ["step.Step.short_name", "is", step],
+                ["entity", "is", asset],
+            ],
+            ["name", "content", "step.Step.short_name"],
+        )
 
     if not task_data:
         return
@@ -618,32 +692,44 @@ def create_asset_context(asset_type, asset, step=None, task_name=None):
 
 def create_shot_context(scene, shot, step=None, task_name=None):
     import sgtk
+
     engine = sgtk.platform.current_engine()
 
     if (not task_name) and (step == "LAY"):
         task_name = "AnimLayout"
 
     ctx = engine.context
-    shot = engine.shotgun.find_one("Shot", [
-        ["project", "is", ctx.project],
-        ["sg_sequence.Sequence.code", "is", scene],
-        ["code", "is", shot],
-    ])
+    shot = engine.shotgun.find_one(
+        "Shot",
+        [
+            ["project", "is", ctx.project],
+            ["sg_sequence.Sequence.code", "is", scene],
+            ["code", "is", shot],
+        ],
+    )
     if not shot:
         return
 
     task_data = None
     if task_name:
-        task_data = engine.shotgun.find_one("Task", [
-            ["entity", "is", shot],
-            ["content", "is", task_name],
-        ], ["name", "content", "step.Step.short_name"])
+        task_data = engine.shotgun.find_one(
+            "Task",
+            [
+                ["entity", "is", shot],
+                ["content", "is", task_name],
+            ],
+            ["name", "content", "step.Step.short_name"],
+        )
 
     if not task_data:
-        task_data = engine.shotgun.find_one("Task", [
-            ["step.Step.short_name", "is", step],
-            ["entity", "is", shot],
-        ], ["name", "content", "step.Step.short_name"])
+        task_data = engine.shotgun.find_one(
+            "Task",
+            [
+                ["step.Step.short_name", "is", step],
+                ["entity", "is", shot],
+            ],
+            ["name", "content", "step.Step.short_name"],
+        )
 
     if not task_data:
         return
@@ -652,7 +738,9 @@ def create_shot_context(scene, shot, step=None, task_name=None):
     return ctx
 
 
-def unreal_import_alembic_asset(input_path, destination_path, destination_name, automated=True, create_actor=False):
+def unreal_import_alembic_asset(
+    input_path, destination_path, destination_name, automated=True, create_actor=False
+):
     """
     Import an ABC into Unreal Content Browser
 
@@ -662,7 +750,11 @@ def unreal_import_alembic_asset(input_path, destination_path, destination_name, 
     """
     unreal.log(f"Destination path: {destination_path}")
     tasks = []
-    tasks.append(_generate_alembic_import_task(input_path, destination_path, destination_name, automated=automated))
+    tasks.append(
+        _generate_alembic_import_task(
+            input_path, destination_path, destination_name, automated=automated
+        )
+    )
 
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
 
@@ -685,10 +777,14 @@ def unreal_import_alembic_asset(input_path, destination_path, destination_name, 
         seq = unreal.load_asset(f"{destination_path}/{seq_name}")
 
         if seq and find_possessable(seq, destination_name):
-            unreal.log(f"Geometry Cache track '{destination_name}' exists. Skip creation.")
+            unreal.log(
+                f"Geometry Cache track '{destination_name}' exists. Skip creation."
+            )
             return geometry_cache_path
 
-        unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level(f"{destination_path}/{level_name}")
+        unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level(
+            f"{destination_path}/{level_name}"
+        )
         # unreal.LevelSequenceEditorBlueprintLibrary.open_level_sequence(seq)
 
         actor = find_actor(destination_name, unreal.GeometryCacheActor)
@@ -700,7 +796,11 @@ def unreal_import_alembic_asset(input_path, destination_path, destination_name, 
         geometry_cache = unreal.load_asset(geometry_cache_path)
 
         # Spawn the Geometry Cache actor
-        geometry_cache_actor = unreal.get_editor_subsystem(unreal.EditorActorSubsystem).spawn_actor_from_object(geometry_cache, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0))
+        geometry_cache_actor = unreal.get_editor_subsystem(
+            unreal.EditorActorSubsystem
+        ).spawn_actor_from_object(
+            geometry_cache, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0)
+        )
         geometry_cache_actor.set_actor_label(destination_name)
 
         # Add the Geometry Cache actor to the Level Sequence
@@ -715,7 +815,9 @@ def unreal_import_alembic_asset(input_path, destination_path, destination_name, 
             geometry_cache_asset=geometry_cache,
         )
         # Log success
-        unreal.log(f"Geometry Cache actor '{destination_name}' added to the level and sequence '{seq_name}'.")
+        unreal.log(
+            f"Geometry Cache actor '{destination_name}' added to the level and sequence '{seq_name}'."
+        )
         return geometry_cache_path
 
     # Focus the Unreal Content Browser on the imported asset
@@ -723,7 +825,9 @@ def unreal_import_alembic_asset(input_path, destination_path, destination_name, 
     return geometry_cache_path
 
 
-def unreal_import_vdb(input_path, destination_path, destination_name, automated=False, create_actor=False):
+def unreal_import_vdb(
+    input_path, destination_path, destination_name, automated=False, create_actor=False
+):
     """
     Import an VDB Volume into Unreal Content Browser
 
@@ -735,7 +839,11 @@ def unreal_import_vdb(input_path, destination_path, destination_name, automated=
     unreal.log(f"Destination name: {destination_name}")
     unreal.log(f"Destination path: {destination_path}")
     tasks = []
-    tasks.append(_generate_vdb_import_task(input_path, destination_path, destination_name, automated=automated))
+    tasks.append(
+        _generate_vdb_import_task(
+            input_path, destination_path, destination_name, automated=automated
+        )
+    )
 
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
 
@@ -760,12 +868,16 @@ def unreal_import_vdb(input_path, destination_path, destination_name, automated=
 
         vdb_tex = unreal.load_asset(vdb_path)
 
-        _, start_frame, _ = input_path.rsplit('.', 2)
+        _, start_frame, _ = input_path.rsplit(".", 2)
         start_frame = int(start_frame)
         end_frame = start_frame + vdb_tex.get_num_frames() - 1
 
         ## create material and assign vdb #########################################################################
-        create_material_instance("/Game/assets/fx/vdb/_common/VDB_materials/mm_VDB", destination_path, matname)
+        create_material_instance(
+            "/Game/assets/fx/vdb/_common/VDB_materials/mm_VDB",
+            destination_path,
+            matname,
+        )
         mat = unreal.load_asset(matpath)
         unreal.MaterialEditingLibrary.set_material_instance_sparse_volume_texture_parameter_value(
             mat, "SparseVolumeTexture", vdb_tex
@@ -786,7 +898,9 @@ def unreal_import_vdb(input_path, destination_path, destination_name, automated=
             unreal.log(f"VDB track '{actor_name}' exists. Skip creation.")
             return vdb_path
 
-        unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level(f"{destination_path}/{level_name}")
+        unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level(
+            f"{destination_path}/{level_name}"
+        )
         # unreal.LevelSequenceEditorBlueprintLibrary.open_level_sequence(seq)
 
         actor = find_actor(actor_name, unreal.HeterogeneousVolume.static_class())
@@ -795,11 +909,19 @@ def unreal_import_vdb(input_path, destination_path, destination_name, automated=
             actor.destroy_actor()
             # return geometry_cache_path
 
-        actor = unreal.get_editor_subsystem(unreal.EditorActorSubsystem).spawn_actor_from_class(unreal.HeterogeneousVolume.static_class(), unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0))
+        actor = unreal.get_editor_subsystem(
+            unreal.EditorActorSubsystem
+        ).spawn_actor_from_class(
+            unreal.HeterogeneousVolume.static_class(),
+            unreal.Vector(0, 0, 0),
+            unreal.Rotator(0, 0, 0),
+        )
         actor.set_actor_label(actor_name)
         actor.set_actor_scale3d(unreal.Vector(100.0, 100.0, 100.0))
         actor.set_actor_rotation(unreal.Rotator(-90.0, 0.0, 0.0), False)
-        heterogeneous_volume_component = actor.get_component_by_class(unreal.HeterogeneousVolumeComponent.static_class())
+        heterogeneous_volume_component = actor.get_component_by_class(
+            unreal.HeterogeneousVolumeComponent.static_class()
+        )
 
         # add a binding for the actor
         binding = seq.add_possessable(actor)
@@ -807,26 +929,33 @@ def unreal_import_vdb(input_path, destination_path, destination_name, automated=
         binding.set_display_name(actor_name)
         unreal.log(f"Add as posessable to sequence '{seq}'")
 
-        component_binding = seq.add_possessable(
-            heterogeneous_volume_component)
+        component_binding = seq.add_possessable(heterogeneous_volume_component)
         component_binding.set_parent(binding)
-        track = component_binding.add_track(
-            unreal.MovieSceneFloatTrack)
+        track = component_binding.add_track(unreal.MovieSceneFloatTrack)
         unreal.log(f"Add component track 'frame'")
-        track.set_property_name_and_path(
-            "frame", "frame")
+        track.set_property_name_and_path("frame", "frame")
         section = track.add_section()
         section.set_start_frame_bounded(0)
         section.set_end_frame_bounded(0)
         section.set_completion_mode(unreal.MovieSceneCompletionMode.KEEP_STATE)
         channel = section.get_all_channels()[0]
 
-        channel.add_key(unreal.FrameNumber(start_frame), float(start_frame), interpolation=unreal.MovieSceneKeyInterpolation.LINEAR)
-        channel.add_key(unreal.FrameNumber(end_frame), float(end_frame), interpolation=unreal.MovieSceneKeyInterpolation.LINEAR)
+        channel.add_key(
+            unreal.FrameNumber(start_frame),
+            float(start_frame),
+            interpolation=unreal.MovieSceneKeyInterpolation.LINEAR,
+        )
+        channel.add_key(
+            unreal.FrameNumber(end_frame),
+            float(end_frame),
+            interpolation=unreal.MovieSceneKeyInterpolation.LINEAR,
+        )
 
         heterogeneous_volume_component.set_editor_property("override_materials", [mat])
 
-        unreal.log(f"VDB actor '{actor_name}' added to the level and sequence '{seq_name}'.")
+        unreal.log(
+            f"VDB actor '{actor_name}' added to the level and sequence '{seq_name}'."
+        )
         return vdb_path
 
     # Focus the Unreal Content Browser on the imported asset
@@ -866,6 +995,21 @@ def _generate_vdb_import_task(
     return task
 
 
+def get_binding_type(sequence, binding):
+
+    binding_id = binding.get_id()
+
+    for item in sequence.get_possessables():
+        if item.get_id() == binding_id:
+            return "Possessable"
+
+    for item in sequence.get_spawnables():
+        if item.get_id() == binding_id:
+            return "Spawnable"
+
+    return None
+
+
 def unreal_import_fbx_camera(input_path, destination_path, destination_name):
     """
     Import FBX Camera actor with animation track.
@@ -875,33 +1019,76 @@ def unreal_import_fbx_camera(input_path, destination_path, destination_name):
     :param destination_name: The asset name to use; if None, will use the filename without extension
     """
 
+    # world = unreal.EditorLevelLibrary.get_editor_world()
+    world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    if not world:
+        unreal.log_error("Cannot get editor world.")
+        return
+
     scn, shot, step = ctx_from_shot_path(destination_path)
     level_name = f"{shot}_{step}"
     seq_name = f"{shot}_{step}_sub"
     cam_name = f"{shot}_Camera"
 
-    unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level(f"{destination_path}/{level_name}")
+    unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level(
+        f"{destination_path}/{level_name}"
+    )
     seq = unreal.load_asset(f"{destination_path}/{seq_name}")
 
     binding = find_actor_sequence_binding(seq, cam_name)
     seq = binding.sequence
     import_setting = unreal.MovieSceneUserImportFBXSettings()
-    import_setting.set_editor_property('create_cameras', False)
-    import_setting.set_editor_property('force_front_x_axis', False)
-    import_setting.set_editor_property('match_by_name_only', False)
-    import_setting.set_editor_property('reduce_keys', True)
-    import_setting.set_editor_property('replace_transform_track', True)
-    import_setting.set_editor_property('reduce_keys_tolerance', 0.001)
+    import_setting.set_editor_property("create_cameras", False)
+    import_setting.set_editor_property("force_front_x_axis", False)
+    import_setting.set_editor_property("match_by_name_only", False)
+    import_setting.set_editor_property("reduce_keys", True)
+    import_setting.set_editor_property("replace_transform_track", True)
+    import_setting.set_editor_property("reduce_keys_tolerance", 0.001)
 
-    # world = unreal.EditorLevelLibrary.get_editor_world()
-    world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
-    ok = unreal.SequencerTools.import_level_sequence_fbx(world, seq, [binding], import_setting, input_path)
+    level_sequence_subsystem = unreal.get_editor_subsystem(
+        unreal.LevelSequenceEditorSubsystem
+    )
+
+    ue_ver = get_unreal_version()[:2]
+    binding_type = get_binding_type(seq, binding)
+
+    needs_conversion_back = False
+    if (ue_ver == (5, 8)) and (binding_type == "Spawnable"):
+        unreal.log("UE 5.8 workaround: converting Spawnable to Possessable...")
+        binding = level_sequence_subsystem.convert_to_possessable(binding)
+        if not binding or not binding.is_valid():
+            unreal.log_error("Failed to convert Spawnable to Possessable.")
+            return
+        needs_conversion_back = True
+        unreal.log("Conversion successful.")
+
+    try:
+        ok = unreal.SequencerTools.import_level_sequence_fbx(
+            world, seq, [binding], import_setting, input_path
+        )
+
+    finally:
+        if needs_conversion_back:
+            unreal.log("Converting Possessable back to Spawnable...")
+            try:
+                result = level_sequence_subsystem.convert_to_spawnable(binding)
+                if result and len(result) > 0:
+                    conversion_back_success = True
+                    unreal.log("Successfully converted back to Spawnable.")
+                else:
+                    conversion_back_success = False
+                    unreal.log_error("Failed to convert back to Spawnable.")
+            except Exception as e:
+                conversion_back_success = False
+                unreal.log_error("Conversion back exception: {}".format(str(e)))
 
     # unreal.LevelSequenceEditorBlueprintLibrary.open_level_sequence(seq)
     return ok
 
 
-def unreal_import_fbx_asset(input_path, destination_path, destination_name, automated=True):
+def unreal_import_fbx_asset(
+    input_path, destination_path, destination_name, automated=True
+):
     """
     Import an FBX into Unreal Content Browser
 
@@ -911,7 +1098,11 @@ def unreal_import_fbx_asset(input_path, destination_path, destination_name, auto
     """
 
     tasks = []
-    tasks.append(_generate_fbx_import_task(input_path, destination_path, destination_name, automated=automated))
+    tasks.append(
+        _generate_fbx_import_task(
+            input_path, destination_path, destination_name, automated=automated
+        )
+    )
 
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
 
@@ -941,7 +1132,7 @@ def _generate_fbx_import_task(
     save=True,
     materials=False,
     textures=False,
-    as_skeletal=False
+    as_skeletal=False,
 ):
     """
     Create and configure an Unreal AssetImportTask
@@ -1007,15 +1198,18 @@ def _generate_alembic_import_task(
     alembic_settings = unreal.AbcImportSettings()
 
     alembic_settings.conversion_settings = unreal.AbcConversionSettings(
-        scale=unreal.Vector(1, -1, 1),  # Set the scale using a Vector (adjust the values accordingly)
-        rotation=unreal.Vector(90, 0.0, 0.0)  # Set the rotation using a Vector (adjust the values accordingly)
+        scale=unreal.Vector(
+            1, -1, 1
+        ),  # Set the scale using a Vector (adjust the values accordingly)
+        rotation=unreal.Vector(
+            90, 0.0, 0.0
+        ),  # Set the rotation using a Vector (adjust the values accordingly)
     )
     alembic_settings.geometry_cache_settings = unreal.AbcGeometryCacheSettings(
         compressed_position_precision=0.001,
     )
     alembic_settings.sampling_settings = unreal.AbcSamplingSettings(
         frame_start=1001,
-
     )
     alembic_settings.material_settings = unreal.AbcMaterialSettings(find_materials=True)
 
@@ -1034,10 +1228,10 @@ def export_asset_to_fbx(filename, asset):
     """
     # Setup AssetExportTask for non-interactive mode
     task = unreal.AssetExportTask()
-    task.object = asset     # the asset to export
-    task.filename = filename        # the filename to export as
-    task.automated = True           # don't display the export options dialog
-    task.replace_identical = True   # always overwrite the output
+    task.object = asset  # the asset to export
+    task.filename = filename  # the filename to export as
+    task.automated = True  # don't display the export options dialog
+    task.replace_identical = True  # always overwrite the output
 
     # Setup export options for the export task
     task.options = unreal.FbxExportOption()
@@ -1073,6 +1267,7 @@ def export_bindings_to_fbx(filename, bindings, bake=True):
     :param destination_path: The path where the exported FBX will be placed
     :param actor: The Unreal actor to export to FBX
     """
+
     def find_skeletal_anim(binding):
         if binding.find_tracks_by_type(unreal.MovieSceneSkeletalAnimationTrack):
             return binding
@@ -1086,9 +1281,9 @@ def export_bindings_to_fbx(filename, bindings, bake=True):
     # if len(bindings) == 1:
     #     skeletal_anim = find_skeletal_anim(bindings[0])
     actors = get_bound_actors(bindings)
-    backup_enable_publish_mode = get_properties(actors, ['Enable Publish Mode'])
+    backup_enable_publish_mode = get_properties(actors, ["Enable Publish Mode"])
 
-    set_properties(actors, {'Enable Publish Mode': True})
+    set_properties(actors, {"Enable Publish Mode": True})
 
     if bake:
         data = save_state_and_bake(bindings)
@@ -1103,36 +1298,64 @@ def export_bindings_to_fbx(filename, bindings, bake=True):
             export_option = unreal.AnimSeqExportOption()
             export_option.record_in_world_space = True
 
-            world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+            world = unreal.get_editor_subsystem(
+                unreal.UnrealEditorSubsystem
+            ).get_editor_world()
             sequence = binding.sequence
 
             anim_sequence_asset_path = "/Game"
             anim_sequence_asset_name = "__tmp_anim_seq__"
 
-            anim_sequence = unreal.AssetToolsHelpers.get_asset_tools().create_asset(anim_sequence_asset_name, anim_sequence_asset_path, unreal.AnimSequence, None)
-            unreal.log(f"Create temp AnimSequence asset '{anim_sequence_asset_path}/{anim_sequence_asset_name}'")
+            anim_sequence = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+                anim_sequence_asset_name,
+                anim_sequence_asset_path,
+                unreal.AnimSequence,
+                None,
+            )
+            unreal.log(
+                f"Create temp AnimSequence asset '{anim_sequence_asset_path}/{anim_sequence_asset_name}'"
+            )
             try:
-                result = unreal.SequencerTools().export_anim_sequence(world, sequence, anim_sequence, export_option, binding, create_link=False)
-                unreal.log(f"Bake '{name}' into temp AnimSequence asset'{anim_sequence_asset_path}/{anim_sequence_asset_name}'")
+                result = unreal.SequencerTools().export_anim_sequence(
+                    world,
+                    sequence,
+                    anim_sequence,
+                    export_option,
+                    binding,
+                    create_link=False,
+                )
+                unreal.log(
+                    f"Bake '{name}' into temp AnimSequence asset'{anim_sequence_asset_path}/{anim_sequence_asset_name}'"
+                )
                 if result:
                     export_asset_to_fbx(filename, anim_sequence)
             finally:
-                unreal.get_editor_subsystem(unreal.EditorAssetSubsystem).delete_asset(f"{anim_sequence_asset_path}/{anim_sequence_asset_name}")
-                unreal.log(f"Delete temp AnimSequence asset '{anim_sequence_asset_path}/{anim_sequence_asset_name}'")
+                unreal.get_editor_subsystem(unreal.EditorAssetSubsystem).delete_asset(
+                    f"{anim_sequence_asset_path}/{anim_sequence_asset_name}"
+                )
+                unreal.log(
+                    f"Delete temp AnimSequence asset '{anim_sequence_asset_path}/{anim_sequence_asset_name}'"
+                )
 
         else:
             params = unreal.SequencerExportFBXParams()
-            params.world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+            params.world = unreal.get_editor_subsystem(
+                unreal.UnrealEditorSubsystem
+            ).get_editor_world()
 
             params.sequence = bindings[0].sequence
             params.bindings = bindings
-            params.fbx_file_name = filename        # the filename to export as
+            params.fbx_file_name = filename  # the filename to export as
 
             # Setup export options for the export task
             params.override_options = unreal.FbxExportOption()
             params.override_options.collision = False
-            params.override_options.bake_camera_and_light_animation = unreal.MovieSceneBakeType.BAKE_ALL
-            params.override_options.bake_actor_animation = unreal.MovieSceneBakeType.BAKE_ALL
+            params.override_options.bake_camera_and_light_animation = (
+                unreal.MovieSceneBakeType.BAKE_ALL
+            )
+            params.override_options.bake_actor_animation = (
+                unreal.MovieSceneBakeType.BAKE_ALL
+            )
             params.override_options.level_of_detail = False
             # These are the default options for the FBX export
             # params.override_options.fbx_export_compatibility = fbx_2013
@@ -1170,9 +1393,11 @@ def create_material_instance(parent_material_path, path, name):
         asset_name=name,
         package_path=path,
         asset_class=unreal.MaterialInstanceConstant,
-        factory=unreal.MaterialInstanceConstantFactoryNew()
+        factory=unreal.MaterialInstanceConstantFactoryNew(),
     )
-    unreal.MaterialEditingLibrary.set_material_instance_parent(material_instance, parent_material)
+    unreal.MaterialEditingLibrary.set_material_instance_parent(
+        material_instance, parent_material
+    )
     unreal.EditorAssetLibrary.save_asset(f"{path}/{name}")
     unreal.log(f"Material Instance '{name}' created and saved at '{path}'")
     material_instance
