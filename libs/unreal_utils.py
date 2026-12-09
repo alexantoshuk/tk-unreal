@@ -1050,8 +1050,10 @@ def unreal_import_fbx_camera(input_path, destination_path, destination_name):
         return
 
     ue_ver = get_unreal_version()[:2]
-    if find_spawnables(seq, cam_name):
+    spawnable_binding = find_spawnables(seq, cam_name)
+    if spawnable_binding:
         binding_type = "Spawnable"
+        binding = spawnable_binding
     else:
         binding_type = "Possessable"
     unreal.log(f"Camera {cam_name} binding type: {binding_type}")
@@ -1060,6 +1062,8 @@ def unreal_import_fbx_camera(input_path, destination_path, destination_name):
     if (ue_ver == (5, 8)) and (binding_type == "Spawnable"):
         unreal.log("UE 5.8 workaround: converting Spawnable to Possessable...")
         binding = level_sequence_subsystem.convert_to_possessable(binding)
+        unreal.log(f"Converted object: {binding}")
+        unreal.log(f"Converted object type: {type(binding)}")
         if not binding or not binding.is_valid():
             unreal.log_error("Failed to convert Spawnable to Possessable.")
             return
